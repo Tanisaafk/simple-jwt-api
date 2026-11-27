@@ -22,7 +22,11 @@ router = APIRouter(tags=["users"])
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """Authenticate user and return a JWT Bearer token."""
     user = db.query(User).filter(User.username == form_data.username).first()
-    if not user or not verify_password(form_data.password, user.hashed_password):
+    if (
+        not user
+        or not verify_password(form_data.password, user.hashed_password)
+        or not user.is_active
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -57,8 +61,9 @@ def list_users(
     skip: int = Query(default=0, ge=0, description="Number of users to skip"),
     limit: int = Query(default=20, ge=1, le=100, description="Maximum users to return"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
 ):
-    """Return a paginated list of users."""
+    """Return a paginated list of users to authenticated users."""
     return db.query(User).offset(skip).limit(limit).all()
 
 
@@ -69,8 +74,12 @@ def get_me(current_user: User = Depends(get_current_active_user)):
 
 
 @router.get("/users/{user_id}", response_model=UserResponse, summary="Get user by ID")
-def get_user(user_id: int, db: Session = Depends(get_db)):
-    """Fetch a single user by their ID."""
+def get_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Fetch a single user by ID for authenticated users."""
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
